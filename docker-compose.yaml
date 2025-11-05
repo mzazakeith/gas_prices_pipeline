@@ -1,0 +1,65 @@
+services:
+  gasdb:
+    image: postgres:16
+    container_name: gasdb
+    environment:
+      POSTGRES_USER: gas_user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: gas_db
+    ports:
+      - "5434:5432"
+    volumes:
+      - gas-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "gas_user"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+  airflow:
+    image: apache/airflow:2.9.2
+    container_name: airflow
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'false'
+      AIRFLOW__WEBSERVER__DEFAULT_UI_TIMEZONE: UTC
+      _PIP_ADDITIONAL_REQUIREMENTS: pandas sqlalchemy psycopg2-binary python-dotenv requests
+      AIRFLOW__CORE__FERNET_KEY: 'G-fFu77GPuq2AZo5sVMnHi2pd4OdwvtBCOC8j3SOAB4='
+      AIRFLOW__WEBSERVER__SECRET_KEY: 'aB3dE6fG9hJ2kL5mN8pQ1rT4uV7wX0zY3cF6iJ9kL2mN5oP8sA1dF4gH7jK='
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - postgres-db-volume:/var/lib/postgresql/data
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+      - gasdb
+    command: >
+      bash -c "
+        airflow db migrate &&
+        airflow users create --username airflow --password airflow --firstname Admin --lastname User --role Admin --email admin@example.com ||
+        echo 'User might already exist' &&
+        airflow standalone
+      "
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+volumes:
+  postgres-db-volume:
+  gas-db-volume:
